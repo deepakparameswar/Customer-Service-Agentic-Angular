@@ -183,7 +183,7 @@ class RouteQuery(BaseModel):
     )
 
 # LLM with function call
-llm = ChatGroq(model="gemma2-9b-it", temperature=0)
+llm = ChatGroq(model="qwen/qwen3-32b", temperature=0)
 structured_llm_router = llm.with_structured_output(RouteQuery)
 
 # Prompt
@@ -261,7 +261,7 @@ class GradeHallucination(BaseModel):
     )
 
 # LLM with function call
-llm = ChatGroq(model="gemma2-9b-it", temperature=0)
+llm = ChatGroq(model="qwen/qwen3-32b", temperature=0)
 structured_llm_grader = llm.with_structured_output(GradeHallucination)
 
 # Prompt
@@ -308,7 +308,7 @@ answer_grader = answer_prompt | structured_llm_grader
 ## Question Re-writer
 
 # LLM
-question_rewriter_llm = ChatGroq(model="gemma2-9b-it", temperature=0)
+question_rewriter_llm = ChatGroq(model="qwen/qwen3-32b", temperature=0)
 
 # prompt
 system = """You a question re-writer that converts an input question to a better version that is optimized \n

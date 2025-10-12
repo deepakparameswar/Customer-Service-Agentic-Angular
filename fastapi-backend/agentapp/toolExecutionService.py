@@ -281,8 +281,6 @@ def get_pending_executions():
 
 def approve_execution(request: ApprovalRequest):
     """Approve or reject tool execution"""
-    # if request.execution_id not in pending_executions:
-    #     raise HTTPException(status_code=404, detail="Execution not found")
     
     execution = pending_executions[request.execution_id]
     session_id = execution.tool_args.get("_session_id")
@@ -345,6 +343,7 @@ def approve_execution(request: ApprovalRequest):
                         "status": "next_action_pending",
                         "execution_id": next_execution_id,
                         "tool_name": next_action.tool,
+                        "agent_reasoning":next_action.log,
                         "result": result
                     }
             

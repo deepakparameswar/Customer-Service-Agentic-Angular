@@ -1,11 +1,10 @@
 from fastapi import FastAPI, Request, Response, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import List
-
+from typing import Dict, List, Optional, Any
 from agentapp.customerService import build_graph
 
-from agentapp.toolExecutionService import process_query
+from agentapp.toolExecutionService import process_query, get_pending_executions, approve_execution, pending_executions, agent_sessions
 
 graph = build_graph()
 app = FastAPI()
@@ -60,7 +59,7 @@ transaction_documents = [
 
 issues_data = [
     {"userID": "U001", "userName": "John Doe", "issueDescription": "Payment status not reflected for policy 12345", "issueTitle": "Payment Issue"},
-    {"userID": "U002", "userName": "Jane Smith", "issueDescription": "Dashboard not loading properly", "issueTitle": "Dashboard Error"},
+    {"userID": "U002", "userName": "Jane Smith", "issueDescription": "Need to update second name from policy 12324", "issueTitle": "Update Second Name"},
     {"userID": "U003", "userName": "Mike Johnson", "issueDescription": "Data export functionality broken", "issueTitle": "Export Bug"},
     {"userID": "U004", "userName": "Sarah Wilson", "issueDescription": "Email notifications not working", "issueTitle": "Email Bug"},
     {"userID": "U005", "userName": "David Brown", "issueDescription": "Page loading very slowly", "issueTitle": "Performance Issue"},
@@ -110,6 +109,12 @@ issues_data = [
     {"userID": "U049", "userName": "Finley Peterson", "issueDescription": "Message queue overflow", "issueTitle": "Queue Issue"},
     {"userID": "U050", "userName": "Emery Gray", "issueDescription": "CDN cache not updating", "issueTitle": "CDN Error"}
 ]
+
+
+class ApprovalRequest(BaseModel):
+    execution_id: str
+    approved: bool
+    feedback: Optional[str] = None
 
 @app.options("/issues")
 async def options_issues():
@@ -184,7 +189,23 @@ async def get_transaction_doc(userID: str):
     else:
         raise HTTPException(status_code=404, detail="Transaction document not found for user")
 
+@app.get("/executions/pending")
+async def get_pending_execution_endpoint():
+    """Get all pending tool executions"""
+    all_executions = get_pending_executions()
+    print(f"agent_sessions: >>>>>>>>>> {agent_sessions}")
+    return all_executions
 
+@app.post("/executions/approve")
+async def approve_execution_endpoint(request: ApprovalRequest):
+    """Approve or reject tool execution"""
+    print(f"Received approval request: {request}")
+    if request.execution_id not in pending_executions:
+        raise HTTPException(status_code=404, detail="Execution not found")
+
+    res = approve_execution(request)
+    print(f"agent_sessions: >>>>>>>>>> {agent_sessions}")
+    return res
 
 if __name__ == "__main__":
     import uvicorn

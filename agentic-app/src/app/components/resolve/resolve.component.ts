@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Router, ActivatedRoute } from '@angular/router';
 import { Issue } from '../../models/issue.model';
+import {TitleCaseFromUnderscorePipe} from '../../pipes/title-case-from-underscore.pipe'
 
 @Component({
   selector: 'app-resolve',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TitleCaseFromUnderscorePipe],
   template: `
     <div class="resolve-page">
       <div class="container">
@@ -35,7 +36,6 @@ import { Issue } from '../../models/issue.model';
                       <h4>SOP Procedures</h4>
                       <div class="procedure-description">
                         <p>{{response.response.generation}}</p>
-                        
                       </div>
                     </div>
                     <div class="start-controls">
@@ -54,44 +54,19 @@ import { Issue } from '../../models/issue.model';
                 <div class="sop-section">
                   <h4>Standard Operating Procedure</h4>
                   <div class="sop-steps">
-                    <div class="sop-step completed">
+                    <div class="sop-step {{getStatusLabel(entry.value.status)}}" *ngFor="let entry of sopMap | keyvalue: sortByOrder">
                       <div class="step-header">
-                        <span class="step-number">1</span>
-                        <span class="step-title">Verify Customer Identity</span>
-                        <span class="step-status">✓ Completed</span>
+                        <span class="step-number">{{entry.value.order}}</span>
+                        <span class="step-title">{{ entry.value.tool_name | titleCaseFromUnderscore }}</span>
+                        <span class="step-status" *ngIf="entry.value.status=='pending_approval'">⏳ Pending Approval</span>
+                        <span class="step-status" *ngIf="entry.value.status=='waiting'">⏸ Waiting</span>
+                        <span class="step-status" *ngIf="entry.value.status=='completed'">✓ Completed</span>
                       </div>
-                      <div class="step-details">Agent verified customer using policy number and DOB</div>
-                    </div>
-                    
-                    <div class="sop-step completed">
-                      <div class="step-header">
-                        <span class="step-number">2</span>
-                        <span class="step-title">Analyze Issue Category</span>
-                        <span class="step-status">✓ Completed</span>
+                      <div class="step-details">{{entry.value.agent_reasoning}}</div>
+                      <div class="approval-actions" *ngIf="entry.value.status=='pending_approval'">
+                        <button class="approve-btn" (click)="actionStep(entry.value.execution_id, true)">✓ Approve</button>
+                        <button class="reject-btn" (click)="actionStep(entry.value.execution_id, false)">✗ Reject</button>
                       </div>
-                      <div class="step-details">Issue categorized as: Payment Issue</div>
-                    </div>
-                    
-                    <div class="sop-step pending">
-                      <div class="step-header">
-                        <span class="step-number">3</span>
-                        <span class="step-title">Update Payment Status</span>
-                        <span class="step-status">⏳ Pending Approval</span>
-                      </div>
-                      <div class="step-details">Agent recommends updating payment status for policy 12345</div>
-                      <div class="approval-actions">
-                        <button class="approve-btn" (click)="approveStep(3)">✓ Approve</button>
-                        <button class="reject-btn" (click)="rejectStep(3)">✗ Reject</button>
-                      </div>
-                    </div>
-                    
-                    <div class="sop-step waiting">
-                      <div class="step-header">
-                        <span class="step-number">4</span>
-                        <span class="step-title">Send Confirmation</span>
-                        <span class="step-status">⏸ Waiting</span>
-                      </div>
-                      <div class="step-details">Send payment update confirmation to customer</div>
                     </div>
                   </div>
                 </div>
@@ -584,6 +559,7 @@ export class ResolveComponent implements OnInit {
   selectedIssue: Issue | null = null;
   apiResponse: any = null;
   response: any = null;
+  sopMap:Map<string, any> = new Map<string, any>();
 
   constructor(private http: HttpClient, private router: Router, private route: ActivatedRoute) {}
 
@@ -610,12 +586,16 @@ export class ResolveComponent implements OnInit {
       return;
     }
     
-    this.http.post('http://localhost:8000/start-execution', {
-      issueDescription: this.selectedIssue.issueDescription
+    this.http.post('http://localhost:8000/process-sopquery', {
+      query: `${this.response.response.generation}. userID is ${this.selectedIssue.userID}`
     }).subscribe({
-      next: (response) => {
+      next: (response: any) => {
         console.log('API Response:', response);
         this.apiResponse = response;
+        let nextAction = response.response;
+        nextAction.order = 1;
+        this.sopMap.set(response.response.execution_id, response.response);
+        console.log('SOP Map:', this.sopMap);
       },
       error: (error) => {
         console.error('API Error:', error);
@@ -623,13 +603,64 @@ export class ResolveComponent implements OnInit {
     });
   }
 
-  approveStep(stepNumber: number): void {
-    console.log(`Approved step ${stepNumber}`);
-    // Here you would call API to approve the step
+  actionStep(executionId:any,action: boolean): void {
+    console.log(`action ${action}`);
+    console.log(`executionId ${executionId}`);
+    let executionObj = this.sopMap.get(executionId);
+    if(executionObj) {
+      executionObj.status = 'waiting';
+    }
+    let body = {
+      execution_id: executionId,
+      approved: action
+    }
+    this.http.post('http://localhost:8000/executions/approve', body).subscribe({
+      next: (response: any) => {
+        console.log('API Response:', response);
+        this.apiResponse = response;
+        let nextAction = {
+          "execution_id": response.execution_id,
+          "status": "pending_approval",
+          "tool_name": response.tool_name,
+          "requires_approval": true,
+          "agent_reasoning": response.agent_reasoning,
+          "order": executionObj.order+1
+        }
+        this.sopMap.set(response.execution_id, nextAction);
+        executionObj.status = 'completed';
+        console.log('SOP Map After Approval:', this.sopMap);
+      },
+      error: (error) => {
+        console.error('API Error:', error);
+      }
+    });
   }
 
-  rejectStep(stepNumber: number): void {
-    console.log(`Rejected step ${stepNumber}`);
-    // Here you would call API to reject the step
+  getPendingActions():void {
+    this.http.get('http://localhost:8000/executions/pending').subscribe({
+      next: (response: any) => {
+        console.log('API Response:', response);
+        
+      },
+      error: (error) => {
+        console.error('API Error:', error);
+      }
+    });
   }
+
+  getStatusLabel(status: string): string {
+    console.log("getStatusLabel status: >>>>> ",status)
+    switch (status) {
+      case 'completed': return 'completed';
+      case 'pending_approval': return 'pending';
+      default: return 'waiting';
+    }
+  }
+
+  sortByOrder = (a: any, b: any): number => {
+    console.log("sortByOrder a: >>>> ",a);
+    console.log("sortByOrder b: >>>> ",b);
+    return a.value.order - b.value.order;
+  };
+
 }
